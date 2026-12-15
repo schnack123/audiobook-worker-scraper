@@ -25,5 +25,8 @@ layout, job runtime, staleness logic) lives in `audiobook-core`
   numbers. Respect `execution.interrupted` between chapters and report
   progress via `execution.report_progress`.
 - Never rename S3 folders/keys or DB tables - they are v1-compatible contracts.
-- Deploy with ./deploy.sh (builds linux/amd64 image, pushes to Docker Hub,
-  triggers the Sevalla deployment). Never hook Sevalla to the git repo.
+- Deploy: the Dockerfile builds from this repo alone, so Sevalla can build it
+  straight from GitHub. It fetches audiobook-core at the tag in `CORE_REF`
+  (Dockerfile) and needs the `CORE_GITHUB_TOKEN` build-time variable. See
+  docs/deploying.md in `audiobook-platform`. ./deploy.sh (Docker Hub image ->
+  Sevalla) still works from a local sibling checkout.
