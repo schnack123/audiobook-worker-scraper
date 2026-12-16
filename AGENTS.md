@@ -30,3 +30,8 @@ layout, job runtime, staleness logic) lives in `audiobook-core`
   (Dockerfile) and needs the `CORE_GITHUB_TOKEN` build-time variable. See
   docs/deploying.md in `audiobook-platform`. ./deploy.sh (Docker Hub image ->
   Sevalla) still works from a local sibling checkout.
+- CI (`.github/workflows/ci.yml`) runs on pull requests and pushes to `main`: a
+  ruff error check, then a Docker build of this image, an import of the service
+  inside it and the tests in `tests/` if the repo has any. The build needs the
+  `CORE_GITHUB_TOKEN` Actions secret. CI does not block the Sevalla deploy, so
+  wait for it on the pull request before merging. Run the tests locally with `python -m pytest tests` (plain `pytest` cannot import the top-level modules).

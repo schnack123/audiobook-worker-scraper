@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,18 +34,22 @@ jobs:
       # Dockerfile). Core is a private repo, so the build needs the
       # CORE_GITHUB_TOKEN repository secret: a token with read access to
       # schnack123/audiobook-core, the same kind Sevalla uses for its builds.
-      # Without it (not added yet, or a pull request from a fork) the build is
-      # skipped with a warning.
+      # Without it the job fails. Pull requests from forks never get secrets,
+      # so there the build is skipped with a warning instead.
       - name: Check for the core token
         id: token
         env:
           CORE_GITHUB_TOKEN: ${{ secrets.CORE_GITHUB_TOKEN }}
+          FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           if [ -n "$CORE_GITHUB_TOKEN" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "$FROM_FORK" = "true" ]; then
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::CORE_GITHUB_TOKEN secret is not set, so the Docker build and the checks that run in the image were skipped."
+            echo "::warning::Pull request from a fork: no CORE_GITHUB_TOKEN, so the Docker build and the checks that run in the image were skipped."
+          else
+            echo "::error::The CORE_GITHUB_TOKEN secret is missing or empty. Add it under Settings > Secrets and variables > Actions."
+            exit 1
           fi
 
       - name: Build the image the way Sevalla does
