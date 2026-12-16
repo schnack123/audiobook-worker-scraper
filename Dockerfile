@@ -13,12 +13,14 @@ ARG CORE_REF=v0.5.2
 FROM --platform=linux/amd64 python:3.12-slim AS core-fetch
 ARG CORE_REF
 ARG CORE_GITHUB_TOKEN
-RUN test -n "$CORE_GITHUB_TOKEN" \
-      || { echo "CORE_GITHUB_TOKEN build arg is not set (GitHub token with read access to schnack123/audiobook-core)" >&2; exit 1; } \
-    && mkdir /download \
-    && python -c "import os, tarfile, urllib.request as u; \
+# The token is read from the environment inside Python, never written as
+# $CORE_GITHUB_TOKEN in this RUN line: BuildKit prints RUN lines to the build
+# log with build args filled in, which would put the token in the log.
+RUN mkdir /download \
+    && python -c "import os, sys, tarfile, urllib.request as u; \
+token = os.environ.get('CORE_GITHUB_TOKEN') or sys.exit('CORE_GITHUB_TOKEN build arg is not set (GitHub token with read access to schnack123/audiobook-core)'); \
 req = u.Request('https://api.github.com/repos/schnack123/audiobook-core/tarball/' + os.environ['CORE_REF'], \
-headers={'Authorization': 'Bearer ' + os.environ['CORE_GITHUB_TOKEN']}); \
+headers={'Authorization': 'Bearer ' + token}); \
 tarfile.open(fileobj=u.urlopen(req), mode='r|gz').extractall('/download')" \
     && mv /download/* /core
 
