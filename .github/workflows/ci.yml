@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # Errors only: syntax errors, undefined names, broken comparisons.
+      - run: pipx run ruff==0.16.9 check --select E9,F63,F7,F82 .
+      - run: python -m compileall -q .
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The image installs audiobook-core from its git tag (CORE_REF in the
+      # Dockerfile). Core is a private repo, so the build needs the
+      # CORE_GITHUB_TOKEN repository secret: a token with read access to
+      # schnack123/audiobook-core, the same kind Sevalla uses for its builds.
+      # Without it (not added yet, or a pull request from a fork) the build is
+      # skipped with a warning.
+      - name: Check for the core token
+        id: token
+        env:
+          CORE_GITHUB_TOKEN: ${{ secrets.CORE_GITHUB_TOKEN }}
+        run: |
+          if [ -n "$CORE_GITHUB_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CORE_GITHUB_TOKEN secret is not set, so the Docker build and the checks that run in the image were skipped."
+          fi
+
+      - name: Build the image the way Sevalla does
+        if: steps.token.outputs.present == 'true'
+        env:
+          CORE_GITHUB_TOKEN: ${{ secrets.CORE_GITHUB_TOKEN }}
+        run: docker build --build-arg CORE_GITHUB_TOKEN -t ci-image .
+
+      - name: Import the service inside the image
+        if: steps.token.outputs.present == 'true'
+        run: |
+          docker run --rm \
+            -e API_TOKEN=ci -e POSTGRES_HOST=localhost -e POSTGRES_PASSWORD=ci \
+            -e REDIS_HOST=localhost -e S3_ENDPOINT=http://localhost:9000 \
+            -e S3_ACCESS_KEY_ID=ci -e S3_SECRET_ACCESS_KEY=ci -e S3_BUCKET_NAME=ci \
+            ci-image python -c "import main, handler, browser, parsers"
+
+      - name: Run the tests inside the image
+        if: steps.token.outputs.present == 'true'
+        run: |
+          docker run --rm --user root -v "$PWD/tests:/app/tests:ro" ci-image \
+            sh -c "pip install -q pytest==8.3.4 pytest-asyncio==0.24.0 && python -m pytest -q -p no:cacheprovider tests"
